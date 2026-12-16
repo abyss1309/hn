@@ -1,4 +1,4 @@
-var C='hn-v2';
+var C='hn-v3';
 var A=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'];
 var ICONS=['icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png'];
 function kv(k){return new Promise(function(res){try{var r=indexedDB.open('photoflip',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv')};r.onsuccess=function(){var d=r.result;try{var q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=function(){res(q.result)};q.onerror=function(){res()}}catch(e){res()}};r.onerror=function(){res()}}catch(e){res()}})}
