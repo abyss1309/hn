@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HN</title>
+<meta name="claude:search" content="A phone-friendly picture flipper: tap the image to go to the next one, and the phone's back button returns to the previous one. Has an edit screen to add, replace, reorder and delete images, rename the app and pick an icon, plus how-to for adding it to the home screen. Dark, full-screen slideshow or photo viewer look.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HN">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#009178">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#000;--card:#16181d;--line:#2a2e37;--text:#f2f3f5;--sub:#9aa0ab;--acc:#6c8cff;--danger:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- 보기 화면 -->
+<style>
+#viewer{position:fixed;inset:0;background:#000;user-select:none;-webkit-user-select:none}
+#stage{position:absolute;inset:0;display:flex;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;cursor:pointer}
+#pic{width:100%;height:auto;max-width:none;display:block;margin:auto 0;flex:none;-webkit-user-drag:none}
+#gear{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(40,40,44,.55);color:#fff;font-size:20px;display:flex;align-items:center;justify-content:center;opacity:.55}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--sub)}
+#empty button{background:var(--acc);color:#fff;border:0;border-radius:12px;padding:12px 22px;font-size:16px}
+</style>
+<div id="viewer" hidden>
+  <div id="stage"><img id="pic" alt="" draggable="false"></div>
+  <div id="empty" hidden>
+    <div style="font-size:44px">🖼️</div>
+    <div>아직 이미지가 없어요.<br>편집 화면에서 이미지를 추가해 주세요.</div>
+    <button id="goEdit">이미지 추가하기</button>
+  </div>
+  <button id="gear" aria-label="편집">⚙︎</button>
+</div>
+
+<!-- 편집 화면 -->
+<style>
+#editor{position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#0d0e11;padding:calc(12px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.top h1{font-size:20px;margin:0}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.del{color:var(--danger)}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.sec h2{font-size:15px;margin:0 0 10px}
+.hint{color:var(--sub);font-size:12.5px;line-height:1.5;margin:8px 0 0}
+input[type=text]{width:100%;background:#0d0e11;border:1px solid var(--line);border-radius:10px;padding:11px 12px;color:var(--text);font-size:16px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#iconPrev{width:64px;height:64px;border-radius:14px;border:1px solid var(--line);object-fit:cover;background:#222}
+#grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.cell{background:#0d0e11;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.cell .th{position:relative;aspect-ratio:1/1;background:#000}
+.cell img{width:100%;height:100%;object-fit:cover;display:block}
+.cell .no{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.65);font-size:12px;padding:2px 8px;border-radius:99px}
+.cell .ctl{display:grid;grid-template-columns:repeat(4,1fr)}
+.cell .ctl button{background:none;border:0;border-top:1px solid var(--line);border-right:1px solid var(--line);padding:9px 0;font-size:13px}
+.cell .ctl button:last-child{border-right:0}
+.cell .ctl button:disabled{opacity:.3}
+details summary{cursor:pointer;font-size:15px;font-weight:600}
+details p,details li{color:var(--sub);font-size:13.5px;line-height:1.6}
+details ol{padding-left:20px;margin:6px 0}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:#111;padding:10px 16px;border-radius:99px;font-size:14px;z-index:9;max-width:90%;text-align:center}
+</style>
+<div id="editor" hidden>
+  <div class="top"><h1>편집</h1><button class="btn pri" id="done">완료</button></div>
+
+  <div class="sec">
+    <h2>앱 이름</h2>
+    <input type="text" id="nameIn" maxlength="30" placeholder="앱 이름">
+    <p class="hint">홈 화면에 추가할 때 표시되는 이름이에요. 이미 추가한 아이콘의 이름은 바뀌지 않으니, 바꾼 뒤에 추가해 주세요.</p>
+  </div>
+
+  <div class="sec">
+    <h2>아이콘</h2>
+    <div class="row">
+      <img id="iconPrev" alt="">
+      <button class="btn" id="iconPick">아이콘 이미지 선택</button>
+      <button class="btn" id="iconReset">기본으로</button>
+    </div>
+    <p class="hint">아이콘이나 이름을 바꾼 뒤에는 홈 화면의 기존 앱을 지우고 다시 추가해야 반영돼요. 정사각형에 가까운 이미지가 가장 예쁘게 나와요.</p>
+  </div>
+
+  <div class="sec">
+    <h2>이미지 <span id="total" style="color:var(--sub);font-weight:400"></span></h2>
+    <div id="grid"></div>
+    <div style="margin-top:12px"><button class="btn pri" id="addBtn">＋ 이미지 추가</button></div>
+    <p class="hint">추가한 순서대로 넘어가요. 사진은 이 폰의 브라우저에만 저장돼요. 브라우저 데이터를 지우거나 다른 폰에서 열면 보이지 않으니 원본은 따로 보관해 주세요.</p>
+  </div>
+
+  <div class="sec">
+    <details>
+      <summary>홈 화면에 추가하는 방법</summary>
+      <p><b>아이폰 (Safari)</b></p>
+      <ol><li>이 페이지를 Safari에서 여세요.</li><li>아래 공유 버튼(□↑)을 누르세요.</li><li>"홈 화면에 추가"를 누르고 "추가"를 누르세요.</li></ol>
+      <p><b>안드로이드 (Chrome)</b></p>
+      <ol><li>이 페이지를 Chrome에서 여세요.</li><li>오른쪽 위 메뉴(⋮)를 누르세요.</li><li>"홈 화면에 추가" 또는 "앱 설치"를 누르세요.</li></ol>
+      <p>Claude 앱 안에서 열었을 때 메뉴가 안 보이면 링크를 복사해서 Safari나 Chrome에서 열어 주세요.</p>
+    </details>
+  </div>
+</div>
+
+<input type="file" id="fileAdd" accept="image/*" multiple hidden>
+<input type="file" id="fileRep" accept="image/*" hidden>
+<input type="file" id="fileIcon" accept="image/*" hidden>
+<div id="toast" hidden></div>
+
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)};
+  var DB='photoflip',ST='kv',db=null;
+  var images=[],urls=[],appName='HN',iconUrl=null,cur=0,repIdx=null,manUrl=null;
+
+  function openDB(){return new Promise(function(res,rej){var r=indexedDB.open(DB,1);r.onupgradeneeded=function(){r.result.createObjectStore(ST)};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
+  function kvGet(k){return new Promise(function(res){if(!db)return res(undefined);try{var q=db.transaction(ST).objectStore(ST).get(k);q.onsuccess=function(){res(q.result)};q.onerror=function(){res(undefined)}}catch(e){res(undefined)}})}
+  function kvSet(k,v){return new Promise(function(res){if(!db)return res(false);try{var t=db.transaction(ST,'readwrite');t.objectStore(ST).put(v,k);t.oncomplete=function(){res(true)};t.onerror=t.onabort=function(){res(false)}}catch(e){res(false)}})}
+
+  var tt;
+  function toast(m,ms){var t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);if(ms!==0)tt=setTimeout(function(){t.hidden=true},ms||2200)}
+  async function persist(){var ok=await kvSet('images',images);if(!ok)toast('저장에 실패했어요. 이 브라우저에서는 이미지가 유지되지 않을 수 있어요.',3500)}
+
+  function rebuildUrls(){urls.forEach(function(u){URL.revokeObjectURL(u)});urls=images.map(function(b){return URL.createObjectURL(b)})}
+
+  function defaultIcon(){
+    var c=document.createElement('canvas');c.width=c.height=512;var g=c.getContext('2d');
+    var gr=g.createLinearGradient(0,0,512,512);gr.addColorStop(0,'#6c8cff');gr.addColorStop(1,'#a06cff');g.fillStyle=gr;g.fillRect(0,0,512,512);
+    g.fillStyle='rgba(255,255,255,.45)';rr(g,150,120,230,230,28);g.fill();
+    g.fillStyle='#fff';rr(g,120,160,230,230,28);g.fill();
+    g.fillStyle='#8aa2ff';g.beginPath();g.moveTo(140,370);g.lineTo(215,270);g.lineTo(265,330);g.lineTo(300,290);g.lineTo(335,370);g.closePath();g.fill();
+    g.beginPath();g.arc(300,215,20,0,7);g.fill();
+    return c.toDataURL('image/png');
+  }
+  function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+
+  function applyIcon(url){
+    var cust=/^data:/.test(url);
+    $('link[rel=apple-touch-icon]').setAttribute('href',cust?url:'apple-touch-icon.png');
+    $('link[rel=icon]').setAttribute('href',cust?url:'icon-192.png');
+    $('#iconPrev').src=url;
+    writeManifest();
+  }
+  function writeManifest(){
+    try{
+      $('link[rel=manifest]').setAttribute('href','manifest.webmanifest?v='+Date.now());
+      if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update()});
+    }catch(e){}
+  }
+  function applyName(){
+    document.title=appName;
+    var m=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(m)m.setAttribute('content',appName);
+    $('#nameIn').value=appName;
+    writeManifest();
+  }
+
+  /* 이미지 처리 */
+  async function loadBmp(file){
+    if(window.createImageBitmap){try{return await createImageBitmap(file)}catch(e){}}
+    return new Promise(function(res,rej){var u=URL.createObjectURL(file),im=new Image();im.onload=function(){res(im)};im.onerror=rej;im.src=u});
+  }
+  function toBlob(c,type,q){return new Promise(function(res){c.toBlob(res,type,q)})}
+  async function shrink(file){
+    var b=await loadBmp(file),w=b.width||b.naturalWidth,h=b.height||b.naturalHeight,s=Math.min(1,1920/Math.max(w,h));
+    var c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);
+    var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(b,0,0,c.width,c.height);
+    var out=await toBlob(c,'image/jpeg',0.88);if(!out)throw new Error('x');return out;
+  }
+  async function squareIcon(file){
+    var b=await loadBmp(file),w=b.width||b.naturalWidth,h=b.height||b.naturalHeight,s=Math.min(w,h);
+    var c=document.createElement('canvas');c.width=c.height=512;var g=c.getContext('2d');
+    g.fillStyle='#fff';g.fillRect(0,0,512,512);g.drawImage(b,(w-s)/2,(h-s)/2,s,s,0,0,512,512);
+    return c.toDataURL('image/png');
+  }
+
+  async function addFiles(files,at){
+    if(!files.length)return;toast('처리 중…',0);
+    var out=[],fail=0;
+    for(var i=0;i<files.length;i++){try{out.push(await shrink(files[i]))}catch(e){fail++}}
+    if(at!=null){if(out[0])images[at]=out[0]}else{images.push.apply(images,out)}
+    rebuildUrls();await persist();renderEditor();
+    toast(fail?('불러오지 못한 이미지가 '+fail+'개 있어요.'):'완료',2000);
+  }
+
+  /* 화면 */
+  function route(){
+    var h=location.hash.slice(1);
+    if(h==='edit'){showEditor();return}
+    var i=0,m=/^p(\d+)$/.exec(h);
+    if(m)i=Math.max(0,Math.min(images.length-1,parseInt(m[1],10)-1));
+    showViewer(i);
+  }
+  function showViewer(i){
+    cur=i;$('#editor').hidden=true;$('#viewer').hidden=false;
+    var n=images.length;$('#empty').hidden=n>0;$('#stage').hidden=n===0;
+    if(n){$('#pic').src=urls[i];$('#stage').scrollTop=0;if(n>1){var p=new Image();p.src=urls[(i+1)%n]}}
+  }
+  function showEditor(){$('#viewer').hidden=true;$('#editor').hidden=false;renderEditor()}
+
+  function renderEditor(){
+    var g=$('#grid');g.innerHTML='';var n=images.length;
+    $('#total').textContent=n?('('+n+'장)'):'';
+    images.forEach(function(_,i){
+      var d=document.createElement('div');d.className='cell';
+      d.innerHTML='<div class="th"><img alt=""><span class="no"></span></div><div class="ctl"><button data-a="l">◀</button><button data-a="r">▶</button><button data-a="rep">교체</button><button data-a="del" class="del">삭제</button></div>';
+      d.querySelector('img').src=urls[i];d.querySelector('.no').textContent=i+1;
+      d.querySelector('[data-a=l]').disabled=i===0;d.querySelector('[data-a=r]').disabled=i===n-1;
+      d.querySelector('.ctl').addEventListener('click',function(e){
+        var b=e.target.closest('button');if(!b||b.disabled)return;var a=b.dataset.a;
+        if(a==='l'||a==='r'){var j=a==='l'?i-1:i+1,t=images[i];images[i]=images[j];images[j]=t;rebuildUrls();persist();renderEditor()}
+        else if(a==='rep'){repIdx=i;$('#fileRep').click()}
+        else if(a==='del'){
+          if(b.dataset.arm){images.splice(i,1);rebuildUrls();persist();renderEditor()}
+          else{b.dataset.arm=1;b.textContent='정말?';setTimeout(function(){if(b.isConnected){delete b.dataset.arm;b.textContent='삭제'}},3000)}
+        }
+      });
+      g.appendChild(d);
+    });
+  }
+
+  /* 이벤트 */
+  $('#stage').addEventListener('click',function(){var n=images.length;if(!n||cur>=n-1)return;location.hash='p'+(cur+2)});
+  $('#gear').addEventListener('click',function(e){e.stopPropagation();location.hash='edit'});
+  $('#goEdit').addEventListener('click',function(){location.hash='edit'});
+  $('#done').addEventListener('click',function(){location.hash='p1'});
+  window.addEventListener('hashchange',route);
+
+  $('#addBtn').addEventListener('click',function(){$('#fileAdd').click()});
+  $('#fileAdd').addEventListener('change',function(e){var f=Array.prototype.slice.call(e.target.files);e.target.value='';addFiles(f,null)});
+  $('#fileRep').addEventListener('change',function(e){var f=Array.prototype.slice.call(e.target.files);e.target.value='';var at=repIdx;repIdx=null;addFiles(f.slice(0,1),at)});
+
+  $('#iconPick').addEventListener('click',function(){$('#fileIcon').click()});
+  $('#fileIcon').addEventListener('change',async function(e){
+    var f=e.target.files[0];e.target.value='';if(!f)return;
+    try{iconUrl=await squareIcon(f);var ok=await kvSet('icon',iconUrl);applyIcon(iconUrl);toast(ok?'아이콘을 바꿨어요. 홈 화면에 다시 추가해 주세요.':'아이콘 저장에 실패했어요.',3000)}
+    catch(err){toast('이미지를 불러오지 못했어요.')}
+  });
+  $('#iconReset').addEventListener('click',async function(){iconUrl=null;await kvSet('icon',null);applyIcon('icon-512.png');toast('기본 아이콘으로 되돌렸어요.')});
+
+  var nt;
+  $('#nameIn').addEventListener('input',function(e){
+    var v=e.target.value.trim();appName=v||'사진 넘기기';
+    document.title=appName;var m=document.querySelector('meta[name="apple-mobile-web-app-title"]');if(m)m.setAttribute('content',appName);
+    clearTimeout(nt);nt=setTimeout(function(){kvSet('name',appName).then(function(){writeManifest()})},400);
+  });
+
+  /* 시작 */
+  (async function(){
+    try{db=await openDB()}catch(e){db=null}
+    var im=await kvGet('images');if(Array.isArray(im))images=im.filter(function(b){return b instanceof Blob});
+    var nm=await kvGet('name');if(typeof nm==='string'&&nm)appName=nm;
+    var ic=await kvGet('icon');if(typeof ic==='string'&&ic)iconUrl=ic;
+    rebuildUrls();
+    applyIcon(iconUrl||'icon-512.png');applyName();
+    route();
+    if(!db)toast('이 브라우저에서는 저장이 안 돼요. 닫으면 이미지가 사라져요.',4000);
+  })();
+})();
+try{if('serviceWorker' in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js')}catch(e){}
+</script>
+</body>
+</html>
